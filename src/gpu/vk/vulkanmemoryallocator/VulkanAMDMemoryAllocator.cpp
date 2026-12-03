@@ -17,6 +17,7 @@
 #include "src/gpu/vk/VulkanUtilsPriv.h"
 #include "src/gpu/vk/vulkanmemoryallocator/VulkanMemoryAllocatorPriv.h"
 
+#include <array>
 #include <cstring>
 
 namespace skgpu {
@@ -108,7 +109,7 @@ VkResult VulkanAMDMemoryAllocator::allocateImageMemory(VkImage image,
                                                        uint32_t allocationPropertyFlags,
                                                        skgpu::VulkanBackendMemory* backendMemory) {
     TRACE_EVENT0_ALWAYS("skia.gpu", TRACE_FUNC);
-    VmaAllocationCreateInfo info;
+    VmaAllocationCreateInfo info = {};
     info.flags = 0;
     info.usage = VMA_MEMORY_USAGE_UNKNOWN;
     info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
@@ -140,7 +141,7 @@ VkResult VulkanAMDMemoryAllocator::allocateBufferMemory(VkBuffer buffer,
                                                         uint32_t allocationPropertyFlags,
                                                         skgpu::VulkanBackendMemory* backendMemory) {
     TRACE_EVENT0("skia.gpu", TRACE_FUNC);
-    VmaAllocationCreateInfo info;
+    VmaAllocationCreateInfo info = {};
     info.flags = 0;
     info.usage = VMA_MEMORY_USAGE_UNKNOWN;
     info.memoryTypeBits = 0;
@@ -268,9 +269,23 @@ VkResult VulkanAMDMemoryAllocator::invalidateMemory(const VulkanBackendMemory& m
 }
 
 std::pair<uint64_t, uint64_t> VulkanAMDMemoryAllocator::totalAllocatedAndUsedMemory() const {
-    VmaTotalStatistics stats;
-    vmaCalculateStatistics(fAllocator, &stats);
-    return {stats.total.statistics.blockBytes, stats.total.statistics.allocationBytes};
+    const VkPhysicalDeviceMemoryProperties* physDevMemProps = nullptr;
+    vmaGetMemoryProperties(fAllocator, &physDevMemProps);
+
+    std::array<VmaBudget, VK_MAX_MEMORY_HEAPS> budgets;
+    vmaGetHeapBudgets(fAllocator, budgets.data());
+
+    uint64_t totalAllocMem = 0;
+    uint64_t totalUsedMem = 0;
+    for (uint32_t heapIndex = 0; heapIndex < physDevMemProps->memoryHeapCount; heapIndex++) {
+        totalAllocMem += budgets[heapIndex].statistics.blockBytes;
+        totalUsedMem += budgets[heapIndex].statistics.allocationBytes;
+    }
+
+    if (totalUsedMem > totalAllocMem) {
+        totalUsedMem = totalAllocMem;
+    }
+    return {totalAllocMem, totalUsedMem};
 }
 
 namespace VulkanMemoryAllocators {

@@ -395,13 +395,18 @@ void GrVkCaps::init(const GrContextOptions& contextOptions,
     //
     // On ARM devices we are seeing an average perf win of around 50%-60% across the board.
     if (skgpu::kARM_VkVendor == properties.vendorID) {
-        // We currently don't see any Vulkan devices that expose a memory type that supports
-        // both lazy allocated and protected memory. So for simplicity we just disable the
-        // use of memoryless attachments when using protected memory. In the future, if we ever
-        // do see devices that support both, we can look through the device's memory types here
-        // and see if any support both flags.
-        fPreferDiscardableMSAAAttachment = !fSupportsProtectedContent;
-        fSupportsMemorylessAttachments = !fSupportsProtectedContent;
+        VkMemoryPropertyFlags requiredLazyFlags = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+        if (fSupportsProtectedContent) {
+            requiredLazyFlags |= VK_MEMORY_PROPERTY_PROTECTED_BIT;
+        }
+        for (uint32_t i = 0; i < memoryProperties.memoryTypeCount; i++) {
+            const uint32_t& supportedFlags = memoryProperties.memoryTypes[i].propertyFlags;
+            if ((supportedFlags & requiredLazyFlags) == requiredLazyFlags) {
+                fPreferDiscardableMSAAAttachment = true;
+                fSupportsMemorylessAttachments = true;
+                break;
+            }
+        }
     }
 
     this->initGrCaps(vkInterface, physDev, properties, memoryProperties, features, extensions);
@@ -1466,13 +1471,17 @@ void GrVkCaps::FormatInfo::initSampleCounts(const GrContextOptions& contextOptio
                               VK_IMAGE_USAGE_SAMPLED_BIT |
                               VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     VkImageFormatProperties properties;
-    GR_VK_CALL(interface, GetPhysicalDeviceImageFormatProperties(physDev,
-                                                                 format,
-                                                                 VK_IMAGE_TYPE_2D,
-                                                                 VK_IMAGE_TILING_OPTIMAL,
-                                                                 usage,
-                                                                 0,  // createFlags
-                                                                 &properties));
+    VkResult result = GR_VK_CALL(interface,
+                                 GetPhysicalDeviceImageFormatProperties(physDev,
+                                                                        format,
+                                                                        VK_IMAGE_TYPE_2D,
+                                                                        VK_IMAGE_TILING_OPTIMAL,
+                                                                        usage,
+                                                                        0,
+                                                                        &properties));
+    if (result != VK_SUCCESS) {
+        return;
+    }
     VkSampleCountFlags flags = properties.sampleCounts;
     if (flags & VK_SAMPLE_COUNT_1_BIT) {
         fColorSampleCounts.push_back(1);
