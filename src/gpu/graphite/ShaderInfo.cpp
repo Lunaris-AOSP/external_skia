@@ -793,6 +793,8 @@ std::unique_ptr<ShaderInfo> ShaderInfo::Make(const Caps* caps,
                                      outDescs,
                                      shaderNodeAlloc,
                                      &rootNodes);
+    } else {
+        result->fBlendInfo.fWritesColor = false;
     }
 
     result->generateVertexSkSL(caps, step, useStorageBuffers, rootNodes);
