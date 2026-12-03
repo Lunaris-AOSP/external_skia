@@ -37,12 +37,14 @@ KeyContext::KeyContext(skgpu::graphite::Recorder* recorder,
                        const SkM44& local2Dev,
                        const SkColorInfo& dstColorInfo,
                        SkEnumBitMask<KeyGenFlags> initialFlags,
-                       const SkColor4f& paintColor)
+                       const SkColor4f& paintColor,
+                       const SkRect& clipDrawBounds)
         : fRecorder(recorder)
         , fFloatStorageManager(floatStorageManager)
         , fPaintParamsKeyBuilder(paintParamsKeyBuilder)
         , fPipelineDataGatherer(pipelineDataGatherer)
         , fLocal2Dev(local2Dev)
+        , fClipDrawBounds(clipDrawBounds)
         , fLocalMatrix(nullptr)
         , fDstColorInfo(dstColorInfo)
         , fKeyGenFlags(initialFlags)
@@ -59,6 +61,7 @@ KeyContext::KeyContext(const KeyContext& other)
         , fPaintParamsKeyBuilder(other.fPaintParamsKeyBuilder)
         , fPipelineDataGatherer(other.fPipelineDataGatherer)
         , fLocal2Dev(other.fLocal2Dev)
+        , fClipDrawBounds(other.fClipDrawBounds)
         , fLocalMatrix(other.fLocalMatrix)
         , fDictionary(other.fDictionary)
         , fRTEffectDict(other.fRTEffectDict)

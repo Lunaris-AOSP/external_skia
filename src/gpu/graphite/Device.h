@@ -357,6 +357,7 @@ private:
 
     // The DrawContext's target supports MSAA
     bool fMSAASupported = false;
+    int fAtlasedPathCount = 0;
 
     // TODO(b/330864257): Clean up once flushPendingWorkToRecorder() doesn't have to be re-entrant
     bool fIsFlushing = false;

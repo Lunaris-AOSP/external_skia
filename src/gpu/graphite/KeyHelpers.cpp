@@ -1842,7 +1842,8 @@ static void notify_in_use(Recorder*, DrawContext*, const SkEmptyShader*) {
 static void add_yuv_image_to_key(const KeyContext& keyContext,
                                  const SkImageShader* origShader,
                                  sk_sp<const SkImage> imageToDraw,
-                                 SkSamplingOptions sampling) {
+                                 SkSamplingOptions sampling,
+                                 SkRect subset) {
     SkASSERT(!imageToDraw->isAlphaOnly());
 
     const Image_YUVA* yuvaImage = static_cast<const Image_YUVA*>(imageToDraw.get());
@@ -1855,7 +1856,7 @@ static void add_yuv_image_to_key(const KeyContext& keyContext,
                                            origShader->tileModeX(),
                                            origShader->tileModeY(),
                                            imageToDraw->dimensions(),
-                                           origShader->subset());
+                                           subset);
     for (int locIndex = 0; locIndex < SkYUVAInfo::kYUVAChannelCount; ++locIndex) {
         const TextureProxyView& view = yuvaImage->proxyView(locIndex);
         if (view) {
@@ -2017,41 +2018,43 @@ static void add_to_key(const KeyContext& keyContext,
         static_cast<Image_Base*>(imageToDraw.get())->notifyInUse(keyContext.recorder(),
                                                                  /*drawContext=*/nullptr);
     }
-    if (as_IB(imageToDraw)->isYUVA()) {
-        return add_yuv_image_to_key(keyContext,
-                                    shader,
-                                    std::move(imageToDraw),
-                                    newSampling);
-    }
-
-    auto view = AsView(imageToDraw.get());
-    SkASSERT(newSampling.mipmap == SkMipmapMode::kNone || view.mipmapped() == Mipmapped::kYes);
-
-    ImageShaderBlock::ImageData imgData(shader->sampling(),
-                                        shader->tileModeX(),
-                                        shader->tileModeY(),
-                                        view.proxy()->dimensions(),
-                                        shader->subset());
-
-    // Here we detect pixel aligned blit-like image draws. Some devices have low precision filtering
-    // and will produce degraded (blurry) images unexpectedly for sequential exact pixel blits when
-    // not using nearest filtering. This is common for canvas scrolling implementations. Forcing
-    // nearest filtering when possible can also be a minor perf/power optimization depending on the
-    // hardware.
-    bool samplingHasNoEffect = false;
-    // Cubic sampling is will not filter the same as nearest even when pixel aligned.
+    SkRect subset = shader->subset();
     if (!(keyContext.flags() & KeyGenFlags::kDisableSamplingOptimization || newSampling.useCubic)) {
         SkMatrix totalM = keyContext.local2Dev().asM33();
         if (keyContext.localMatrix()) {
             totalM.preConcat(*keyContext.localMatrix());
         }
         totalM.normalizePerspective();
-        // The matrix should be translation with only pixel aligned 2d translation.
-        samplingHasNoEffect = totalM.isTranslate() && SkScalarIsInt(totalM.getTranslateX()) &&
-                              SkScalarIsInt(totalM.getTranslateY());
+        if (totalM.isTranslate() && SkScalarIsInt(totalM.getTranslateX()) &&
+            SkScalarIsInt(totalM.getTranslateY())) {
+            newSampling = SkFilterMode::kNearest;
+            if (!keyContext.clipDrawBounds().isEmpty()) {
+                SkRect localDrawBounds = keyContext.clipDrawBounds();
+                localDrawBounds.offset(-totalM.getTranslateX(), -totalM.getTranslateY());
+                if (subset.contains(localDrawBounds)) {
+                    subset = SkRect::Make(imageToDraw->dimensions());
+                }
+            }
+        }
     }
 
-    imgData.fSampling = samplingHasNoEffect ? SkFilterMode::kNearest : newSampling;
+    if (as_IB(imageToDraw)->isYUVA()) {
+        return add_yuv_image_to_key(keyContext,
+                                    shader,
+                                    std::move(imageToDraw),
+                                    newSampling,
+                                    subset);
+    }
+
+    auto view = AsView(imageToDraw.get());
+    SkASSERT(newSampling.mipmap == SkMipmapMode::kNone || view.mipmapped() == Mipmapped::kYes);
+
+    ImageShaderBlock::ImageData imgData(newSampling,
+                                        shader->tileModeX(),
+                                        shader->tileModeY(),
+                                        view.proxy()->dimensions(),
+                                        subset);
+
     imgData.fTextureProxy = view.refProxy();
     skgpu::Swizzle readSwizzle = view.swizzle();
     // If the color type is alpha-only, propagate the alpha value to the other channels.

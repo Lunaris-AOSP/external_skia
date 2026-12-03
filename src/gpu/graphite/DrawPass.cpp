@@ -418,17 +418,15 @@ std::unique_ptr<DrawPass> DrawPass::Make(Recorder* recorder,
             SkDEBUGCODE(builder.checkReset());
             SkDEBUGCODE(gatherer.checkReset());
 
-            auto& geometry = draw.drawParams().geometry();
             KeyContext keyContext(recorder,
                                   drawPass->floatStorageManager(),
                                   &builder,
                                   &gatherer,
                                   draw.drawParams().transform(),
                                   targetInfo.colorInfo(),
-                                  geometry.isShape() || geometry.isEdgeAAQuad()
-                                    ? KeyGenFlags::kDefault
-                                    : KeyGenFlags::kDisableSamplingOptimization,
-                                  draw.paintParams().value().color());
+                                  KeyGenFlags::kDefault,
+                                  draw.paintParams().value().color(),
+                                  draw.drawParams().clip().drawBounds().asSkRect());
 #if defined(SK_DEBUG)
             auto result = draw.paintParams().value().toKey(keyContext);
             auto [dependsOnDst, dstReadReq, usesAdvancedBlend] = *result;

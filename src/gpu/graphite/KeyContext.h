@@ -11,6 +11,7 @@
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkM44.h"
 #include "include/core/SkMatrix.h"
+#include "include/core/SkRect.h"
 #include "src/base/SkEnumBitMask.h"
 #include "src/core/SkColorData.h"
 #include "src/core/SkColorSpaceXformSteps.h"
@@ -68,7 +69,8 @@ public:
                const SkM44& local2Dev,
                const SkColorInfo& dstColorInfo,
                SkEnumBitMask<KeyGenFlags> initialFlags,
-               const SkColor4f& paintColor);
+               const SkColor4f& paintColor,
+               const SkRect& clipDrawBounds = SkRect::MakeEmpty());
 
     KeyContext(const KeyContext&);
     ~KeyContext();
@@ -93,12 +95,15 @@ public:
 
     SkEnumBitMask<KeyGenFlags> flags() const { return fKeyGenFlags; }
 
+    const SkRect& clipDrawBounds() const { return fClipDrawBounds; }
+
 protected:
     Recorder* fRecorder = nullptr;
     FloatStorageManager* fFloatStorageManager;
     PaintParamsKeyBuilder* fPaintParamsKeyBuilder;
     PipelineDataGatherer* fPipelineDataGatherer;
     SkM44 fLocal2Dev;
+    SkRect fClipDrawBounds = SkRect::MakeEmpty();
     SkMatrix* fLocalMatrix = nullptr;
     ShaderCodeDictionary* fDictionary;
     sk_sp<RuntimeEffectDictionary> fRTEffectDict;
